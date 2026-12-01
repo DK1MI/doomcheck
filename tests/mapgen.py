@@ -7,7 +7,7 @@ class MapBuilder:
     def __init__(self):
         self.sectors = []     # (poly, floor, ceil, special, tag)
         self.things = []
-        self.props = {}       # frozenset({a, b}) -> dict(special, tag, flags)
+        self.props = {}       # frozenset({a, b}) -> dict(special, tag, flags, front, mid)
 
     def sector(self, poly, floor=0, ceil=128, special=0, tag=0):
         self.sectors.append((poly, floor, ceil, special, tag))
@@ -44,10 +44,11 @@ class MapBuilder:
             if other is not None and pr.get('front') == other:
                 a, b, s, other = b, a, other, s
             # interior of s is on the left of a->b; Doom's front is on the right of v1->v2
-            fs = len(sides); sides.append((s, '-' if other is not None else 'STARTAN3'))
+            mid = pr.get('mid')          # optional mid texture (both sides)
+            fs = len(sides); sides.append((s, mid or ('-' if other is not None else 'STARTAN3')))
             bs = 0xffff
             if other is not None:
-                bs = len(sides); sides.append((other, '-'))
+                bs = len(sides); sides.append((other, mid or '-'))
             flags = pr.get('flags', 0) | (4 if other is not None else 1)
             lines.append((v(b), v(a), flags, pr.get('special', 0), pr.get('tag', 0), fs, bs))
         L = b''.join(struct.pack('<hhhhhHH', *l) for l in lines)

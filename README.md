@@ -59,6 +59,13 @@ keys as coloured squares, the start as a green dot and each finding as a cross.
 `--iwad` is only used for texture sizes (floors that "raise to shortest lower texture").
 The exit code is 1 if any map has an error.
 
+## Examples
+
+`examples/faulty.wad` contains twelve small maps, each with one typical mistake (a key behind its own
+door, a bypassable lock, a lift trap, stuck monsters, a door with a hanging mid texture, ...). Run
+`doomcheck check examples/faulty.wad --iwad DOOM2.WAD` to see the reports; `examples/README.md`
+lists what each map shows.
+
 ## How it works
 
 The map is rasterised into 8×8 cells, each belonging to one sector or the void. The player is a
@@ -102,7 +109,8 @@ The model is deliberately simple; read results as "please look here", not as pro
 python -m pytest tests
 ```
 
-The tests build small maps in code (`tests/mapgen.py`), so no IWAD is needed.
+The tests build small maps in code (`tests/mapgen.py`), so no IWAD is needed. `tests/test_examples.py`
+also checks that every example map still triggers exactly its finding.
 
 ## License
 
