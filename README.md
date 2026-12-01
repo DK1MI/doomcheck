@@ -8,6 +8,7 @@ reports what a mapper usually only finds by playtesting:
 - monsters or the player start **stuck** in walls, on ledges or under low ceilings
 - pickups that can never be collected
 - mid textures left on door or lift lines (they hang in the opening and ride up with the door)
+- solid decorations (lamps, trees, columns) standing right in front of a door
 - monsters that start where the player can't go (closets and teleport traps; reported as info)
 - **soft-locks**: places the player can get into but never back out of to the exit, e.g. a pit next to a lift
   that can only be called from above (lifts and repeatable doors only count where their switch or line can be used)

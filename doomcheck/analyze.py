@@ -74,7 +74,9 @@ class Heights:
                     best = h
         return best or 64
 
-    def floor_target(self, s, tgt):
+    def floor_target(self, s, tgt, cap=True):
+        """Height a floor moves to. cap: stop at the sector's own ceiling (not for elevators,
+        whose ceiling moves along)."""
         sec = self.md.sectors[s]
         own, nf, nc = sec.floor, self.nf(s), self.nc(s)
         if tgt == 'LnF':
@@ -100,7 +102,7 @@ class Heights:
             h = own + int(tgt)
         else:
             h = own
-        if h > own:
+        if h > own and cap:
             h = min(h, sec.ceil)
         return h
 
@@ -194,7 +196,7 @@ class Analysis:
                 if a.arg == 'line':
                     f = md.sectors[L.front].floor if L.front is not None else sec.floor
                 else:
-                    f = h.floor_target(s, a.arg)
+                    f = h.floor_target(s, a.arg, cap=False)
                 add(s, f, sec.ceil + (f - sec.floor))
             elif a.kind == 'stairs':
                 for t, f in self._stairs(s, a.arg if a.up else -a.arg):
@@ -422,7 +424,10 @@ class Analysis:
             st[sec.idx] = (f, f, c)
         gated = {}
         for L, a in self.actions:
-            if a.kind == 'perp' and L.idx in full['fired']:        # moves forever once started
+            free = a.kind == 'perp' or (a.kind == 'elev' and a.repeat)
+            if free and L.idx in full['fired']:
+                # perpetual platforms move forever once started; an elevator with repeatable
+                # buttons can be sent to any of its stops (call buttons on each landing)
                 for t in self._targets(L, a):
                     fs = [m[0] for m in full['moves'][t]]
                     st[t] = (min(fs), max(fs), max(m[1] for m in full['moves'][t]))
@@ -622,6 +627,53 @@ def stuck_things(md, sim, things):
     return out
 
 
+DOOR_APPROACH = 64      # how far in front of a door face a solid thing counts as "in the way"
+DOOR_MAX_WIDTH = 256    # longer faces are moving walls, not doors
+
+
+def blocked_doors(md, sim, doors, things):
+    """(thing, line) for solid decorations whose box reaches into the strip in front of a door face:
+    the thing's box reaches into the strip DOOR_APPROACH deep on the side away from the door, and
+    it takes the middle out of the doorway: the wider free gap beside it is under 2/3 of the door
+    width (torches flanking a doorway near its edges are fine). The
+    thing must stand in the sector in front of the face or a neighbour of it (so a door frame is
+    looked through, but a thing behind a wall is not counted)."""
+    out = []
+    solid = [t for t in things if t.type in TH.SOLID]
+    if not solid or not doors:
+        return out
+    seen = set()
+    for L in md.lines:
+        if L.front is None or L.back is None:
+            continue
+        if (L.front in doors) == (L.back in doors):
+            continue
+        d, o = (L.front, L.back) if L.front in doors else (L.back, L.front)
+        (x1, y1), (x2, y2) = L.v1, L.v2
+        ln = math.hypot(x2 - x1, y2 - y1)
+        if ln == 0 or ln > DOOR_MAX_WIDTH:
+            continue
+        ux, uy = (x2 - x1) / ln, (y2 - y1) / ln
+        # the front side is on the right of v1->v2; point the normal away from the door
+        nx, ny = (uy, -ux) if L.front == o else (-uy, ux)
+        near = {o} | set(md.neighbours(o))
+        for t in solid:
+            if t.idx in seen:
+                continue
+            r = TH.SOLID[t.type]
+            along = (t.x - x1) * ux + (t.y - y1) * uy
+            out_ = (t.x - x1) * nx + (t.y - y1) * ny
+            if not (0 < along < ln and -r < out_ < DOOR_APPROACH + r):
+                continue
+            if max(along - r, ln - along - r) >= ln * 2 / 3:
+                continue
+            if sector_at(sim, t.x, t.y) not in near - doors:
+                continue
+            seen.add(t.idx)
+            out.append((t, L))
+    return out
+
+
 def analyse(md, tex_heights=None, skill=4, radius=16, run_speed=16.7, bypass=True):
     res = Result(md.name)
     A = Analysis(md, tex_heights, skill, radius, run_speed)
@@ -706,6 +758,15 @@ def analyse(md, tex_heights=None, skill=4, radius=16, run_speed=16.7, bypass=Tru
             res.add('warning', 'door-midtexture',
                     f'line {L.idx} of a door/lift has mid texture {tex[0]}: it hangs in the opening',
                     ((L.v1[0] + L.v2[0]) / 2, (L.v1[1] + L.v2[1]) / 2))
+    # solid decorations (lamps, trees, columns) standing in front of a door
+    doors = set()
+    for L, a in A.actions:
+        if a.kind == 'door':
+            doors.update(A._targets(L, a))
+    for t, L in blocked_doors(md, A.sim, doors, A.things):
+        res.add('warning', 'door-blocked',
+                f'thing {t.idx} (type {t.type}) at ({t.x}, {t.y}) stands in front of the door at line {L.idx}',
+                (t.x, t.y))
     # monsters overlapping each other at spawn
     mons = [t for t in A.things if t.type in TH.MONSTERS]
     for i, a in enumerate(mons):
@@ -727,8 +788,11 @@ def analyse(md, tex_heights=None, skill=4, radius=16, run_speed=16.7, bypass=Tru
                 if a.lock not in (colour, 'all'):
                     continue
                 for d in A._targets(L, a):
-                    nb = set(md.neighbours(d))
-                    if d not in done and nb and nb <= got and d not in got:
+                    # neighbours nobody can ever stand in (wall tops, decor) don't count
+                    nb_all = set(md.neighbours(d))
+                    nb = nb_all & reached
+                    one_side = len(nb) == 1 and len(nb_all) > 1     # the door leads nowhere reachable
+                    if d not in done and nb and not one_side and nb <= got and d not in got:
                         done.add(d)
                         res.add('warning', 'lock-bypass',
                                 f'{colour} door (sector {d}) can be bypassed: the areas on both sides '

@@ -1,6 +1,6 @@
 # Example maps with mistakes
 
-`faulty.wad` holds twelve tiny Doom II maps. Each one contains one typical mapping mistake (MAP01 is a
+`faulty.wad` holds thirteen tiny Doom II maps. Each one contains one typical mapping mistake (MAP01 is a
 clean control map), so you can see what doomcheck reports before running it on your own maps.
 
 ```
@@ -34,6 +34,7 @@ its finding.
 | MAP10 | red door to the exit, but the only red key is multiplayer-only | error: no exit can be reached; warning: red lock but no red key |
 | MAP11 | the gap beside the blue door is only 64 wide: a running jump clears it (and the gap is a pit with no way out) | warnings: blue door can be bypassed; the player can get stuck |
 | MAP12 | the player start is in a crawlspace with a 40-unit ceiling | error: no exit can be reached; warning: player start does not fit under the ceiling |
+| MAP13 | a floor lamp stands right in front of the door: you can get past it, but it is in the way | warning: thing stands in front of the door |
 
 The command exits with status 1 because several maps have errors, the same as it would in a build
 script.

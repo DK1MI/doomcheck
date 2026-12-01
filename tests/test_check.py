@@ -103,3 +103,74 @@ def test_softlock_pit():
         m.thing(64, 448, 1)
         return MapData('MAP01', m.lumps())
     assert 'softlock' in codes(analyse(pit_map(), bypass=False))
+
+
+def test_elevator_rides_past_its_own_ceiling():
+    """Boom elevator (SR 230, next floor up): the car's floor and ceiling move together, so it can
+    reach a landing far above its starting ceiling."""
+    m = MapBuilder()
+    m.sector([(0, 0), (256, 0), (256, 64), (256, 192), (256, 256), (0, 256)])                 # lobby, floor 0
+    car = m.rect(256, 64, 384, 192, floor=0, ceil=128, tag=1)
+    m.sector([(384, 64), (512, 64), (512, 192), (384, 192)], floor=512, ceil=640)              # top landing
+    m.line((256, 64), (384, 64), special=230, tag=1, front=car)                               # button in the car
+    m.line((512, 64), (512, 192), special=EXIT_S1)
+    m.thing(64, 128, 1)
+    assert 'exit' in codes(analyse(MapData('MAP01', m.lumps()), bypass=False), 'info')
+
+
+def test_elevator_is_not_a_softlock():
+    """With call buttons (SR 238) at both landings the player can always get the car back."""
+    m = MapBuilder()
+    lobby = m.sector([(0, 0), (256, 0), (256, 64), (256, 192), (256, 256), (0, 256)])
+    car = m.rect(256, 64, 384, 192, floor=0, ceil=128, tag=1)
+    top = m.sector([(384, 64), (512, 64), (512, 192), (384, 192)], floor=512, ceil=640)
+    m.line((256, 64), (384, 64), special=230, tag=1, front=car)          # up, in the car
+    m.line((384, 192), (256, 192), special=234, tag=1, front=car)        # down, in the car
+    m.line((0, 0), (0, 256), special=238, tag=1, front=lobby)             # call button in the lobby
+    m.line((512, 64), (512, 192), special=EXIT_S1)
+    m.thing(64, 128, 1)
+    res = analyse(MapData('MAP01', m.lumps()), bypass=False)
+    assert 'exit' in codes(res, 'info')
+    assert 'softlock' not in codes(res)
+
+
+def _door_with_lamp(lx, ly):
+    m = MapBuilder()
+    A = m.sector([(0, 0), (256, 0), (256, 96), (256, 160), (256, 256), (0, 256)])
+    m.rect(256, 96, 272, 160, floor=0, ceil=0)
+    B = m.sector([(272, 0), (528, 0), (528, 256), (272, 256), (272, 160), (272, 96)])
+    m.line((256, 96), (256, 160), special=1, front=A)
+    m.line((272, 96), (272, 160), special=1, front=B)
+    m.line((528, 0), (528, 256), special=EXIT_S1)
+    m.thing(64, 200, 1)
+    m.thing(lx, ly, 2028)          # floor lamp, radius 16
+    return MapData('MAP01', m.lumps())
+
+
+def test_lamp_in_front_of_door():
+    res = analyse(_door_with_lamp(224, 104))
+    assert 'door-blocked' in codes(res, 'warning')
+    assert 'exit' in codes(res, 'info')         # still passable: a warning, not an error
+
+
+def test_lamp_beside_door_is_fine():
+    assert 'door-blocked' not in codes(analyse(_door_with_lamp(224, 40)))
+    assert 'door-blocked' not in codes(analyse(_door_with_lamp(100, 128)))
+
+
+def test_bypass_seen_past_unreachable_neighbour():
+    """The blue door's side faces touch a tall pillar top nobody can reach; the side corridor
+    around the door still makes it bypassable."""
+    m = MapBuilder()
+    A = m.sector([(0, 0), (256, 0), (256, 96), (256, 160), (256, 256), (128, 256), (0, 256)])
+    m.rect(256, 96, 272, 160, floor=0, ceil=0)
+    B = m.sector([(272, 0), (528, 0), (528, 256), (400, 256), (272, 256), (272, 160), (272, 96)])
+    m.line((256, 96), (256, 160), special=BLUE_DOOR, front=A)
+    m.line((272, 96), (272, 160), special=BLUE_DOOR, front=B)
+    m.rect(256, 160, 272, 256, floor=200)                        # pillar beside the door
+    m.sector([(128, 256), (256, 256), (272, 256), (400, 256), (400, 352), (128, 352)])
+    m.line((528, 0), (528, 256), special=EXIT_S1)
+    m.thing(64, 128, 1)
+    m.thing(128, 200, BLUE_CARD)
+    res = analyse(MapData('MAP01', m.lumps()))
+    assert 'lock-bypass' in codes(res, 'warning')

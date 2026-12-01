@@ -20,7 +20,7 @@ from mapgen import MapBuilder        # noqa: E402
 
 START, BLUE_CARD, RED_CARD = 1, 5, 13
 IMP, DEMON, SHOTGUY, ARACH = 3001, 3002, 9, 68
-MEDIKIT, SOULSPHERE, SHOTGUN = 2012, 2013, 2001
+MEDIKIT, SOULSPHERE, SHOTGUN, LAMP = 2012, 2013, 2001, 2028
 EXIT_S1, DOOR_DR, BLUE_DOOR, RED_DOOR, LIFT_SR = 11, 1, 26, 28, 62
 SECRET = 9
 
@@ -172,6 +172,13 @@ def map12_stuck_start():
     return m
 
 
+def map13_lamp_at_door():
+    """A floor lamp stands right in front of the door: you can squeeze past, but it is in the way."""
+    m = door_map(lock=DOOR_DR)
+    m.thing(224, 104, LAMP)
+    return m
+
+
 # what doomcheck must report for each map (finding codes; MAP01 only the info 'exit')
 EXPECTED = {
     'MAP01': [],
@@ -186,11 +193,13 @@ EXPECTED = {
     'MAP10': ['exit-unreachable', 'key-missing'],
     'MAP11': ['softlock', 'lock-bypass'],
     'MAP12': ['exit-unreachable', 'stuck'],
+    'MAP13': ['door-blocked'],
 }
 
 MAPS = [map01_clean, map02_key_behind_door, map03_lock_bypass, map04_ledge_too_high,
         map05_stuck_monsters, map06_door_midtexture, map07_softlock_pit, map08_lift_trap,
-        map09_unreachable_secret, map10_missing_key, map11_jump_bypass, map12_stuck_start]
+        map09_unreachable_secret, map10_missing_key, map11_jump_bypass, map12_stuck_start,
+        map13_lamp_at_door]
 
 
 def write_wad(path, maps):
