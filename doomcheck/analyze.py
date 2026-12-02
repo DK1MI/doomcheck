@@ -201,7 +201,31 @@ class Analysis:
             elif a.kind == 'stairs':
                 for t, f in self._stairs(s, a.arg if a.up else -a.arg):
                     add(t, f, md.sectors[t].ceil)
+            elif a.kind == 'donut':
+                d = self._donut(s)
+                if d:
+                    s2, f = d
+                    add(s, f, sec.ceil)
+                    add(s2, f, md.sectors[s2].ceil)
         return changed
+
+    def _donut(self, s1):
+        """Vanilla donut: the pillar s1 lowers and the ring s2 around it rises, both to the floor of
+        the sector s3 found on the far side of s2's first fitting line (as the engine looks it up:
+        line order and back sides matter)."""
+        md = self.md
+        lines = md.sectors[s1].lines
+        if not lines:
+            return None
+        L0 = lines[0]
+        s2 = L0.back if L0.front == s1 else L0.front
+        if s2 is None:
+            return None
+        for L in md.sectors[s2].lines:
+            if L.back is None or L.back == s1:
+                continue
+            return s2, md.sectors[L.back].floor
+        return None
 
     def _stairs(self, start, step):
         md = self.md

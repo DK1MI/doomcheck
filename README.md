@@ -81,8 +81,9 @@ The simulation repeats until nothing changes:
    walk-over lines the player can stand on, switches and manual doors within use range on their
    front side, gun lines with a front-side view, teleporters crossed from the front
 3. apply the movement: doors open to the lowest neighbouring ceiling, floors move to their
-   targets, lifts and perpetual platforms cover their whole range, stairs are built with Doom's own
-   rules, generalized Boom types are decoded
+   targets, lifts and perpetual platforms cover their whole range, stairs and donuts are built with
+   Doom's own rules (a donut finds its ring and outer floor through line order and back sides, as
+   the engine does), generalized Boom types are decoded
 
 Anything that can only take paths away (closing doors, lowering ceilings, crushers) is ignored,
 because a path that existed once still counts. Map-specific boss actions are included (MAP07,

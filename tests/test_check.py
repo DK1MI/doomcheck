@@ -174,3 +174,27 @@ def test_bypass_seen_past_unreachable_neighbour():
     m.thing(128, 200, BLUE_CARD)
     res = analyse(MapData('MAP01', m.lumps()))
     assert 'lock-bypass' in codes(res, 'warning')
+
+
+def donut_map(ring_front=True):
+    """Boom donut (S1 9): the pillar sinks and the lava ring round it rises to the room floor.
+    Stepping onto the sunk pillar is the exit (W1 52)."""
+    m = MapBuilder()
+    room = m.sector([[(0, 0), (512, 0), (512, 512), (0, 512)], [(128, 128), (128, 384), (384, 384), (384, 128)]])
+    ring = m.sector([[(128, 128), (384, 128), (384, 384), (128, 384)], [(192, 192), (192, 320), (320, 320), (320, 192)]],
+                    floor=-24)
+    pillar = m.rect(192, 192, 320, 320, floor=128, tag=1)
+    for a, b in (((192, 192), (320, 192)), ((320, 192), (320, 320)), ((320, 320), (192, 320)), ((192, 320), (192, 192))):
+        m.line(a, b, special=52, front=ring)
+    if ring_front:
+        for a, b in (((128, 128), (384, 128)), ((384, 128), (384, 384)), ((384, 384), (128, 384)), ((128, 384), (128, 128))):
+            m.line(a, b, front=ring)
+    m.line((0, 0), (0, 512), special=9, tag=1)
+    m.thing(64, 64, 1)
+    return MapData('MAP01', m.lumps())
+
+
+def test_donut_sinks_the_pillar():
+    res = analyse(donut_map(), bypass=False)
+    assert 'exit' in codes(res, 'info')
+    assert 'exit-unreachable' not in codes(res, 'error')

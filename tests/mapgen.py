@@ -32,8 +32,9 @@ class MapBuilder:
 
         half = {}
         for si, (poly, *_rest) in enumerate(self.sectors):
-            for k in range(len(poly)):
-                half[(poly[k], poly[(k + 1) % len(poly)])] = si
+            for loop in (poly if isinstance(poly[0], list) else [poly]):   # extra loops = holes (clockwise)
+                for k in range(len(loop)):
+                    half[(loop[k], loop[(k + 1) % len(loop)])] = si
         lines, sides, done = [], [], set()
         for (a, b), s in half.items():
             if (a, b) in done:

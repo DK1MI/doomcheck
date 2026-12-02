@@ -76,7 +76,7 @@ _TABLE = """
 5 W1 floor LnC
 7 S1 stairs 8
 8 W1 stairs 8
-9 S1 noop
+9 S1 donut
 10 W1 lift
 14 S1 floor +32
 15 S1 floor +24
@@ -137,11 +137,11 @@ _TABLE = """
 142 W1 floor +512
 143 W1 floor +24
 144 W1 floor +32
-146 W1 noop
+146 W1 donut
 147 WR floor +512
 148 WR floor +24
 149 WR floor +32
-155 WR noop
+155 WR donut
 158 S1 floor tex
 159 S1 floor LnF
 160 S1 floor +24
@@ -153,7 +153,7 @@ _TABLE = """
 179 SR floor +24
 180 SR floor +24
 181 SR perp
-191 SR noop
+191 SR donut
 211 SR noop
 212 WR noop
 219 W1 floor NlF
