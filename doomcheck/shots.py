@@ -177,9 +177,9 @@ def auto_targets(md, res):
     from . import things as TH
     from .analyze import centroid
     out = []
-    for t in md.things:
-        if t.type == 1:
-            out.append(('start', (t.x, t.y), None))
+    starts = [t for t in md.things if t.type == 1]
+    if starts:                                  # the last one is the player; earlier ones are voodoo dolls
+        out.append(('start', (starts[-1].x, starts[-1].y), None))
     for t in md.things:
         if t.type in TH.KEYS:
             out.append((f'{TH.KEYS[t.type]} key', (t.x, t.y), None))

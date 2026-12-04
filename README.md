@@ -84,6 +84,9 @@ The simulation repeats until nothing changes:
    targets, lifts and perpetual platforms cover their whole range, stairs and donuts are built with
    Doom's own rules (a donut finds its ring and outer floor through line order and back sides, as
    the engine does), generalized Boom types are decoded
+4. voodoo dolls: every player 1 start but the last one is a doll (the last spawned is the player).
+   A doll is flooded through its own area like a second player that cannot pick anything up; any
+   walk line it can reach counts as crossed, which covers conveyor-driven scripted sequences
 
 Anything that can only take paths away (closing doors, lowering ceilings, crushers) is ignored,
 because a path that existed once still counts. Map-specific boss actions are included (MAP07,
@@ -96,8 +99,8 @@ The lock-bypass check runs the whole simulation once per key colour with that ke
 The model is deliberately simple; read results as "please look here", not as proof.
 
 - Not modelled: straferunning (`--speed 23` approximates it), monsters blocking or killing the
-  player, voodoo dolls, damaging floors, scrolling floors, Hexen/UDMF maps, ACS, MAPINFO/UMAPINFO
-  boss actions, and line-of-sight for gun-activated lines.
+  player, voodoo dolls, damaging floors, scrolling floors, Hexen/UDMF maps, ACS, MAPINFO boss
+  actions (UMAPINFO `bossaction` is read), and line-of-sight for gun-activated lines.
 - `--radius 24` makes the player wider, which finds passages that are only just wide enough.
 - Tested against the 32 maps of DOOM2.WAD (skills 1-5): all of them complete without errors, including
   MAP06's running jump off the lift onto the crates and MAP32's Keen switch. The remaining warnings on

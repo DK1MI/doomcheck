@@ -22,6 +22,12 @@ def cmd_check(args):
         print('no maps found', file=sys.stderr)
         return 2
     from .analyze import analyse
+    from .umapinfo import boss_actions
+    bosses = {}
+    for w in wads:
+        u = w.get('UMAPINFO')
+        if u:
+            bosses.update(boss_actions(u.decode('latin-1')))
     reports, n_err = [], 0
     for name in want:
         if name not in maps:
@@ -35,6 +41,7 @@ def cmd_check(args):
         t0 = time.time()
         md = MapData(name, lumps)
         res = analyse(md, tex, skill=args.skill, radius=args.radius, run_speed=args.speed,
+                      boss_actions=bosses.get(name),
                       bypass=not args.no_bypass)
         dt = time.time() - t0
         errs = [f for f in res.findings if f.level == 'error']
@@ -81,7 +88,7 @@ def cmd_shots(args):
         res = analyse(md, texture_heights([Wad(args.iwad)] + wads), skill=args.skill, bypass=False)
         for label, target, secret in auto_targets(md, res):
             if label == 'start':
-                st = next(t for t in md.things if t.type == 1)
+                st = [t for t in md.things if t.type == 1][-1]          # the last player 1 start is the player
                 views.append((label, st.x, st.y, st.angle))
                 continue
             vp = None

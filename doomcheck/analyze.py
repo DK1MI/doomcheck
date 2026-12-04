@@ -151,6 +151,12 @@ class Analysis:
                        or t.type == TH.TELEPORT_DEST]
         solid = [(t.x, t.y, TH.SOLID[t.type]) for t in self.things if t.type in TH.SOLID]
         self.sim = Sim(md, radius=radius, run_speed=run_speed, solid_things=solid)
+        # voodoo dolls: every player 1 start but the last one (the last spawned is the real player).
+        # A doll cannot steer, but conveyors and scrollers carry it: assume it can cross any walk
+        # line in the area it could be moved through (its own flood, separate from the player's).
+        starts = [t for t in md.things if t.type == 1]
+        self.dolls = starts[:-1]
+        self.dsim = Sim(md, radius=radius, run_speed=0.0, solid_things=solid) if self.dolls else None
         self.actions = []
         for L in md.lines:
             if L.special and L.special not in SP.MONSTER_ONLY:
@@ -269,7 +275,8 @@ class Analysis:
             if a.kind in ('tele', 'ltele'):
                 return bool(sim.near_line(L, WALK_RANGE + 4, 'front')) and \
                     bool(set(sim.near_line(L, WALK_RANGE + 4)) - set(sim.near_line(L, WALK_RANGE + 4, 'front')))
-            return bool(sim.near_line(L, WALK_RANGE))
+            return bool(sim.near_line(L, WALK_RANGE)) or \
+                bool(self.dsim and a.kind not in ('exit', 'sexit') and self.dsim.near_line(L, WALK_RANGE))
         if t[0] in 'SD':
             return any(self._clear(p, L) for p in sim.near_line(L, USE_RANGE, 'front'))
         if t[0] == 'G':
@@ -365,12 +372,19 @@ class Analysis:
         out = dict(keys=set(), fired=set(), exits=[], sexits=[], ok=bool(starts), log=[])
         if not starts:
             return out
-        sim.add_origin(starts[0].x, starts[0].y)
+        sim.add_origin(starts[-1].x, starts[-1].y)
+        dsim = self.dsim
+        if dsim:
+            dsim.reset()
+            dsim.set_state(self._state(moves))
+            for d in self.dolls:
+                dsim.add_origin(d.x, d.y)
         # boss deaths: assume the bosses can be killed
         pending = []
         present = {t.type for t in self.things}
         keen = [((72,), 666, SP.Action('W1', 'door'))]          # A_KeenDie works on every map
-        for types, tag, a in BOSS_ACTIONS.get(md.name, []) + keen:
+        for types, tag, a in (self.boss_override if getattr(self, 'boss_override', None) is not None
+                                 else BOSS_ACTIONS.get(md.name, [])) + keen:
             if any(ty in present for ty in types):
                 pending.append(tag_action(tag, a))
         boss_exit = BOSS_EXITS.get(md.name)
@@ -381,6 +395,8 @@ class Analysis:
         while True:
             rounds += 1
             sim.flood()
+            if dsim:
+                dsim.flood()
             changed = set()
             for kt in keythings:
                 colour = TH.KEYS[kt.type]
@@ -421,6 +437,9 @@ class Analysis:
             secs = {s for s in changed if s >= 0}
             sim.set_state(self._state(moves))
             sim.changed(secs)
+            if dsim:
+                dsim.set_state(self._state(moves))
+                dsim.changed(secs)
         reached = set()
         for p in sim.ever:
             reached |= sim.centre_sectors(p)
@@ -698,14 +717,19 @@ def blocked_doors(md, sim, doors, things):
     return out
 
 
-def analyse(md, tex_heights=None, skill=4, radius=16, run_speed=16.7, bypass=True):
+def analyse(md, tex_heights=None, skill=4, radius=16, run_speed=16.7, bypass=True, boss_actions=None):
+    """boss_actions: [(monster types, tag, action)] replacing the built-in ones (UMAPINFO bossaction)."""
     res = Result(md.name)
     A = Analysis(md, tex_heights, skill, radius, run_speed)
+    A.boss_override = boss_actions
     res.sim = A.sim
     starts = [t for t in md.things if t.type == 1]
     if not starts:
         res.add('error', 'no-start', 'no player 1 start')
         return res
+    if A.dolls:
+        res.add('info', 'voodoo', f'{len(A.dolls)} voodoo doll(s): every player 1 start but the last; '
+                'walk lines a doll can be carried over count as crossed')
     full = A.run()
     res.reach = full['points']
     reached = full['reached']

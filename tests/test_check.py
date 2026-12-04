@@ -198,3 +198,25 @@ def test_donut_sinks_the_pillar():
     res = analyse(donut_map(), bypass=False)
     assert 'exit' in codes(res, 'info')
     assert 'exit-unreachable' not in codes(res, 'error')
+
+
+def doll_map(with_doll=True):
+    """A voodoo doll (the first player 1 start) sits in a sealed track; the walk line there opens the
+    door to the exit room. Without the doll, the door never opens."""
+    m = MapBuilder()
+    A = m.sector([(0, 0), (256, 0), (256, 96), (256, 160), (256, 256), (0, 256)])
+    m.rect(256, 96, 272, 160, floor=0, ceil=0, tag=1)                       # a door sector, opened by tag
+    m.sector([(272, 0), (528, 0), (528, 256), (272, 256), (272, 160), (272, 96)])
+    m.line((528, 0), (528, 256), special=EXIT_S1)
+    m.rect(1000, 0, 1064, 64)                                               # the doll's track, two parts
+    m.rect(1064, 0, 1256, 64)
+    m.line((1064, 0), (1064, 64), special=2, tag=1)                         # W1 open door
+    if with_doll:
+        m.thing(1032, 32, 1)                                                # the doll: spawned first
+    m.thing(64, 128, 1)                                                     # the player: spawned last
+    return MapData('MAP01', m.lumps())
+
+
+def test_voodoo_doll_opens_the_door():
+    assert 'exit' in codes(analyse(doll_map(), bypass=False), 'info')
+    assert 'exit-unreachable' in codes(analyse(doll_map(with_doll=False), bypass=False), 'error')
