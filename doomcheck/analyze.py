@@ -392,9 +392,14 @@ class Analysis:
             out['exits'].append(('boss', None))
         keythings = [t for t in self.things if t.type in TH.KEYS]
         rounds = 0
+        phase, seen_pts = {}, set()             # sector -> round in which the player first reaches it
         while True:
             rounds += 1
             sim.flood()
+            for p in sim.ever - seen_pts:
+                for s in sim.centre_sectors(p):
+                    phase.setdefault(s, rounds)
+            seen_pts |= sim.ever
             if dsim:
                 dsim.flood()
             changed = set()
@@ -446,6 +451,7 @@ class Analysis:
         out['reached'] = reached
         out['points'] = set(sim.ever)
         out['rounds'] = rounds
+        out['phase'] = phase
         out['last'] = dict(self.last)
         out['moves'] = moves
         return out
@@ -717,8 +723,10 @@ def blocked_doors(md, sim, doors, things):
     return out
 
 
-def analyse(md, tex_heights=None, skill=4, radius=16, run_speed=16.7, bypass=True, boss_actions=None):
-    """boss_actions: [(monster types, tag, action)] replacing the built-in ones (UMAPINFO bossaction)."""
+def analyse(md, tex_heights=None, skill=4, radius=16, run_speed=16.7, bypass=True, boss_actions=None,
+            complevel=None):
+    """boss_actions: [(monster types, tag, action)] replacing the built-in ones (UMAPINFO bossaction).
+    complevel: the WAD's COMPLVL lump ('vanilla', 'boom', 'mbf', 'mbf21') or None if it has none."""
     res = Result(md.name)
     A = Analysis(md, tex_heights, skill, radius, run_speed)
     A.boss_override = boss_actions
@@ -793,6 +801,7 @@ def analyse(md, tex_heights=None, skill=4, radius=16, run_speed=16.7, bypass=Tru
             note = ' (damaging floor: maybe a deliberate death pit)' if hurts else ''
             res.add('warning', 'softlock', f'the player can get stuck around ({x}, {y}) in sector {sec}: '
                     f'no way back to the exit from there{note}', (x, y))
+    engine_checks(res, md, A, full, complevel)
     # mid textures on door/lift lines hang in the opening and move with the sector
     movers = set()
     for L, a in A.actions:
@@ -857,3 +866,61 @@ def analyse(md, tex_heights=None, skill=4, radius=16, run_speed=16.7, bypass=Tru
         reached_sectors=len(reached), keys=sorted(full['keys']), rounds=full['rounds'],
     )
     return res
+
+
+# ---------- engine quirks: crushers, MAP30 telefrags ----------
+MONSTER_TELEPORTS = {39, 97, 125, 126, 207, 208, 243, 244, 262, 263, 264, 265, 266, 267, 268, 269}
+ONEWAY_CRUSH = {44: 'W1', 72: 'WR'}                  # ceiling lowers to 8 above floor, crushes, stays
+
+
+def _crusher_kind(special):
+    """'gen-walk' for a generalized walk-over crusher, 'oneway' for a crushing ceiling that stays
+    down, None otherwise."""
+    if 0x2F80 <= special < 0x3000:
+        return 'gen-walk' if (special & 7) in (0, 1) else None
+    if special in ONEWAY_CRUSH:
+        return 'oneway'
+    if 0x4000 <= special < 0x6000 and special & 0x1000 and not special & 0x40:
+        return 'oneway'                              # generalized ceiling: down, crush
+    return None
+
+
+def engine_checks(res, md, A, full, complevel):
+    mbf21 = complevel == 'mbf21'
+    reached = full['reached']
+    mon_secs = set()
+    for t in A.things:
+        if t.type in TH.MONSTERS:
+            s = sector_at(A.sim, t.x, t.y)
+            if s is not None:
+                mon_secs.add(s)
+    seen_tags = set()
+    for L in md.lines:
+        k = _crusher_kind(L.special)
+        if k is None:
+            continue
+        mid = ((L.v1[0] + L.v2[0]) / 2, (L.v1[1] + L.v2[1]) / 2)
+        if k == 'gen-walk' and not mbf21:
+            why = 'its COMPLVL is ' + complevel if complevel else 'it has no COMPLVL lump'
+            res.add('warning', 'crusher-dead',
+                    f'line {L.idx}: generalized walk-over crusher (special {L.special:#x}) never starts below '
+                    f'MBF21 ({why}): Boom left W1/WR generalized crushers out. Use a classic crusher '
+                    f'(6, 25, 73, 77, 141) or a switch/gun trigger', mid)
+        elif k == 'oneway' and L.tag and L.tag not in seen_tags:
+            seen_tags.add(L.tag)
+            secs = [s.idx for s in md.sectors if s.tag == L.tag]
+            if any(s in reached or s in mon_secs for s in secs):
+                res.add('warning', 'crusher-oneway',
+                        f'line {L.idx} (special {L.special:#x}, tag {L.tag}): the ceiling crushes on the way down '
+                        f'and then stays down; monsters that survive the crush stay alive inside it, '
+                        f'unkillable (count against kills). A crusher that rises again (25, 73, 141) avoids it',
+                        mid)
+    # monsters telefrag on map slot 30 (vanilla/Boom; MBF and later only with comp_telefrag)
+    if md.name == 'MAP30' and complevel not in ('mbf', 'mbf21'):
+        tele = [L for L in md.lines if L.special in MONSTER_TELEPORTS]
+        if tele and any(t.type in TH.MONSTERS for t in A.things):
+            L = tele[0]
+            res.add('warning', 'map30-telefrag',
+                    f'{len(tele)} teleport line(s) monsters can use (first: line {L.idx}): on MAP30 the engine lets '
+                    'monsters telefrag (a leftover for the Icon of Sin cubes), so a monster arriving on an occupied '
+                    'spot kills whatever stands there, the player included', L.v1)

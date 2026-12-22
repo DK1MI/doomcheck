@@ -12,6 +12,11 @@ reports what a mapper usually only finds by playtesting:
 - monsters that start where the player can't go (closets and teleport traps; reported as info)
 - **soft-locks**: places the player can get into but never back out of to the exit, e.g. a pit next to a lift
   that can only be called from above (lifts and repeatable doors only count where their switch or line can be used)
+- **crushers** that never start or trap monsters: generalized walk-over crushers (W1/WR), which Boom
+  forgot to implement (they only work at MBF21, read from the `COMPLVL` lump), and crushing ceilings
+  that stay down (vanilla 44/72, generalized "lower + crush"): monsters that survive are shut in alive
+- **MAP30 telefrags**: on map slot 30 the engine lets monsters telefrag (a leftover for the Icon of
+  Sin), so teleporting monsters kill whatever stands on their destination, the player too
 
 It works on finished WADs in Doom and Boom format (vanilla line specials plus Boom extended and
 generalized types). Nodes are not needed, so you can check a map straight out of a generator or editor.
@@ -73,6 +78,10 @@ The map is rasterised into 8×8 cells, each belonging to one sector or the void.
 32×32 box on that grid. A position is valid when no cell under the box is void, no impassable line or
 solid decoration crosses it, and the lowest ceiling minus the highest floor under the box is at least 56.
 Moves can step up 24. Running off a ledge is simulated with gravity, so gaps you can run across count.
+A box that would only fit by standing exactly on a strip as wide as the player, with higher floors right
+beside it on both sides, counts as standing on the lower of those two floors: no real player gets
+the box aligned to the exact unit. So a 32-wide first stair step between higher floors cannot be climbed
+onto from a pit, and a 32-wide trench is walked over instead of fallen into.
 
 The simulation repeats until nothing changes:
 

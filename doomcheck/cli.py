@@ -28,6 +28,11 @@ def cmd_check(args):
         u = w.get('UMAPINFO')
         if u:
             bosses.update(boss_actions(u.decode('latin-1')))
+    complevel = None
+    for w in wads:
+        c = w.get('COMPLVL')
+        if c:
+            complevel = c.decode('latin-1').strip().lower()
     reports, n_err = [], 0
     for name in want:
         if name not in maps:
@@ -42,6 +47,7 @@ def cmd_check(args):
         md = MapData(name, lumps)
         res = analyse(md, tex, skill=args.skill, radius=args.radius, run_speed=args.speed,
                       boss_actions=bosses.get(name),
+                      complevel=complevel,
                       bypass=not args.no_bypass)
         dt = time.time() - t0
         errs = [f for f in res.findings if f.level == 'error']

@@ -5,6 +5,11 @@ The player is a square box of half-width `radius` standing on grid points. A
 position is valid if no cell under the box is void, the box does not cross an
 impassable line or a solid thing, and the lowest ceiling minus the highest floor
 under the box is at least 56 (so the box can straddle narrow gaps, as in Doom).
+Knife edges: a box that only fits a strip exactly as wide as the player (higher floors right
+beside it on both sides of one axis) would have to be placed to the exact unit; a real player
+always overlaps one neighbour, so such a position stands on the lower of the two neighbours'
+floors (a 32-wide stair step between higher floors cannot be climbed onto from below, and a
+32-wide trench cannot be fallen into).
 Moves may step up at most 24 units. Running off a ledge is modelled with gravity,
 so gaps that can be crossed by running are found.
 
@@ -77,6 +82,7 @@ class Sim:
         self.hi_off = radius // G - 1
         self.blocked = self._blocked(solid_things or [])
         self.boxcache = {}
+        self.fringecache = {}
         self.index = {}                     # sector -> grid points whose box touches it
         self.state = {}                     # sector -> (lo, hi, ceil)
         self.zcache = {}
@@ -130,6 +136,27 @@ class Sim:
             self.index.setdefault(s, []).append(p)
         return b
 
+    def fringe(self, p):
+        """Sectors in the cell column/row just outside the box, per axis ((left, right), (down, up)),
+        keeping only axes where both sides reach beyond the sectors under the box."""
+        f = self.fringecache.get(p)
+        if f is not None:
+            return f
+        gx, gy = p
+        lo, hi = self.lo_off, self.hi_off
+        cells = self.cells
+
+        def strip(coords):
+            return tuple({cells[c] for c in coords if c in cells})
+        rng = range(lo, hi + 1)
+        axes = ((strip([(gx + lo - 1, gy + k) for k in rng]), strip([(gx + hi + 1, gy + k) for k in rng])),
+                (strip([(gx + k, gy + lo - 1) for k in rng]), strip([(gx + k, gy + hi + 1) for k in rng])))
+        # an axis can only raise the floor if both sides hold sectors the box does not already touch
+        own = set(self.box(p) or ())
+        f = tuple(ax for ax in axes if set(ax[0]) - own and set(ax[1]) - own)
+        self.fringecache[p] = f
+        return f
+
     def centre_sectors(self, p):
         gx, gy = p
         count = {}
@@ -172,6 +199,27 @@ class Sim:
                 fl = f
             if c < ce:
                 ce = c
+        # knife edge: higher floors right outside the box on both sides of one axis
+        bump = fl
+        for side_a, side_b in self.fringe(p):
+            if not side_a or not side_b:
+                continue
+            m = []
+            for side in (side_a, side_b):
+                h = -1e9
+                for s in side:
+                    lo, hi, _ = st[s]
+                    if lo != hi:
+                        ranged = True
+                    f = min(max(z, lo), hi) if lo != hi else lo
+                    if f > h:
+                        h = f
+                m.append(h)
+            k = min(m)
+            if k > bump:
+                bump = k
+        if bump > fl:
+            fl = bump
         r = None if ce - fl < HEIGHT else fl
         if not ranged:
             self.zcache[p] = (r,)

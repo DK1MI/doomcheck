@@ -220,3 +220,63 @@ def doll_map(with_doll=True):
 def test_voodoo_doll_opens_the_door():
     assert 'exit' in codes(analyse(doll_map(), bypass=False), 'info')
     assert 'exit-unreachable' in codes(analyse(doll_map(with_doll=False), bypass=False), 'error')
+
+
+def pit_with_bridge(first_step=32, name='MAP01'):
+    """Bank A (start, floor 0) | bridge of four steps -48/-32/-16/0 across a -64 pit | bank B with
+    the exit. The first step lies between A (0) and the -32 step: if it is exactly 32 wide a real
+    player can never stand on it alone, so the pit has no way out."""
+    m = MapBuilder()
+    xs = [256, 256 + first_step]
+    for _ in range(3):
+        xs.append(xs[-1] + 32)
+    e = xs[-1]
+    m.sector([(0, 0), (256, 0), (256, 96), (256, 160), (256, 256), (0, 256)])
+    m.sector([(256, 0), (e, 0), (e, 96)] + [(x, 96) for x in reversed(xs[:-1])], floor=-64)
+    m.sector([(x, 160) for x in xs[:-1]] + [(e, 160), (e, 256), (256, 256)], floor=-64)
+    for k, f in enumerate((-48, -32, -16, 0)):
+        m.rect(xs[k], 96, xs[k + 1], 160, floor=f)
+    m.sector([(e, 0), (e + 256, 0), (e + 256, 256), (e, 256), (e, 160), (e, 96)])
+    m.line((e + 256, 0), (e + 256, 256), special=EXIT_S1)
+    m.thing(64, 128, 1)
+    return MapData(name, m.lumps())
+
+
+def test_knife_edge_step_is_a_softlock():
+    res = analyse(pit_with_bridge(32), bypass=False)
+    assert 'exit' in codes(res, 'info')
+    assert 'softlock' in codes(res, 'warning')
+    res = analyse(pit_with_bridge(48), bypass=False)
+    assert 'softlock' not in codes(res, 'warning')
+
+
+def _crusher_room(special, name='MAP01'):
+    m = MapBuilder()
+    A = m.rect(0, 0, 256, 256)
+    m.rect(256, 0, 512, 256, tag=3)
+    m.line((256, 0), (256, 256), special=special, tag=3, front=A)
+    m.line((512, 0), (512, 256), special=EXIT_S1)
+    m.thing(64, 128, 1)
+    m.thing(400, 128, 3001)
+    return MapData(name, m.lumps())
+
+
+def test_generalized_walk_crusher_is_dead_below_mbf21():
+    assert 'crusher-dead' in codes(analyse(_crusher_room(0x2F80), complevel='boom'))
+    assert 'crusher-dead' in codes(analyse(_crusher_room(0x2F80)))
+    assert 'crusher-dead' not in codes(analyse(_crusher_room(0x2F80), complevel='mbf21'))
+    assert 'crusher-dead' not in codes(analyse(_crusher_room(0x2F82), complevel='boom'))   # S1 works
+    assert 'crusher-dead' not in codes(analyse(_crusher_room(25)))
+
+
+def test_oneway_crushing_ceiling():
+    assert 'crusher-oneway' in codes(analyse(_crusher_room(44)))
+    assert 'crusher-oneway' in codes(analyse(_crusher_room(0x5200)))    # generalized: down, crush
+    assert 'crusher-oneway' not in codes(analyse(_crusher_room(25)))
+    assert 'crusher-oneway' not in codes(analyse(_crusher_room(0x4200)))  # no crush bit
+
+
+def test_map30_monster_telefrag():
+    assert 'map30-telefrag' in codes(analyse(_crusher_room(97, 'MAP30'), complevel='boom'))
+    assert 'map30-telefrag' not in codes(analyse(_crusher_room(97, 'MAP30'), complevel='mbf21'))
+    assert 'map30-telefrag' not in codes(analyse(_crusher_room(97, 'MAP29'), complevel='boom'))
